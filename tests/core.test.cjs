@@ -75,6 +75,42 @@ test('hue wraps and contrast expands around midpoint instead of adding brightnes
   assert.equal(transform('#FFFFFF', { brightness: -100 }), '#000000');
 });
 
+test('original blend mixes after all transforms, preserves alpha and skips missing references', () => {
+  const settings = { ...C.defaults(), blend: 100, target: '#FF0000', hue: 120, blue: 100, originalBlend: 50 };
+  assert.equal(C.transform(entry('#12345640'), settings, '#0000FF80'), '#00808040');
+  assert.equal(C.transform(entry('#12345640'), { ...settings, originalBlend: 100 }, '#0000FF80'), '#0000FF40');
+  assert.equal(C.transform(entry('#12345640'), settings), '#00FF0040');
+  assert.equal(C.transform(entry('#77777740'), { ...settings, excludeGrays: true }, '#0000FF'), '#77777740');
+  assert.equal(C.transform(entry('#12345640', 'Meter Red'), { ...settings, excludeNames: true }, '#0000FF'), '#12345640');
+});
+
+test('original blend uses version defaults across imported palettes, repeated bakes and history', () => {
+  const versions = require('../js/versions.js');
+  for (const version of versions.list) {
+    const model = new ThemeModel(F.parseTheme('Window background: #00000040\nLight Text: #000000\nCustom: #123456'), version.palette);
+    const [background, text, custom] = model.document.entries;
+    const reference = F.parseColor(version.palette[background.name]);
+    const expected = weight => F.toHex({ ...reference, r: reference.r * weight, g: reference.g * weight, b: reference.b * weight, a: 64, hasAlpha: true });
+    model.edit(state => { state.global.originalBlend = 50; state.overrides[text.id] = '#ABCDEF'; });
+    assert.equal(model.result(background), expected(0.5));
+    assert.equal(model.result(text), '#ABCDEF');
+    assert.equal(model.result(custom), '#123456');
+    const mixed = model.results(), exported = model.export();
+    model.bake();
+    assert.deepEqual(model.results(), mixed);
+    assert.equal(model.export(), exported);
+    assert.equal(model.state.global.originalBlend, 0);
+    model.undo(); assert.equal(model.state.global.originalBlend, 50);
+    model.redo();
+    model.edit(state => { state.global.originalBlend = 100; });
+    assert.equal(model.result(background), expected(1));
+    assert.equal(model.result(text), version.palette[text.name]);
+    model.bake(); assert.equal(model.result(background), expected(1));
+    model.edit(() => { model.state = model.initialState(); });
+    assert.equal(model.result(background), '#00000040');
+  }
+});
+
 test('saturation endpoints, RGB channel reduction and blend are independent of alpha', () => {
   assert.equal(transform('#FF000080', { saturation: -100 }), '#80808080');
   assert.equal(transform('#804040', { saturation: 100 }), '#C00000');

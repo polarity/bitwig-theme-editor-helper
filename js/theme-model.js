@@ -5,7 +5,8 @@
   const colors = node ? require('./colors.js') : root.ThemeColors;
   const clone = value => JSON.parse(JSON.stringify(value));
   class ThemeModel {
-    constructor(document) {
+    constructor(document, referencePalette = {}) {
+      this.referencePalette = referencePalette;
       this.document = document; this.state = this.initialState();
       this.past = []; this.future = []; this.gesture = null;
     }
@@ -52,7 +53,8 @@
     }
     result(entry) {
       const base = this.state.palette[entry.id];
-      return this.state.overrides[entry.id] ?? colors.transform(base ? { ...entry, color: format.parseColor(base) } : entry, this.state.global);
+      const reference = Object.hasOwn(this.referencePalette, entry.name) ? this.referencePalette[entry.name] : undefined;
+      return this.state.overrides[entry.id] ?? colors.transform(base ? { ...entry, color: format.parseColor(base) } : entry, this.state.global, reference);
     }
     results() { return Object.fromEntries(this.document.entries.map(entry => [entry.id, this.result(entry)])); }
     export(targetFormat = this.document.format) { return format.serializeTheme(this.document, this.results(), this.state.settings, targetFormat); }

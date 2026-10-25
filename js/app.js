@@ -19,8 +19,10 @@
   }
   versionSelect.title = versionTitle(versionInfo());
   versionSelect.addEventListener('change', () => {
-    finishGesture(); version = versionSelect.value; versionSelect.title = versionTitle(versionInfo()); render();
-    report(`Preview and new themes now use ${versionInfo().label}.${versionNote()}`);
+    finishGesture(); version = versionSelect.value; versionSelect.title = versionTitle(versionInfo());
+    if (model) model.referencePalette = versionInfo().palette;
+    render();
+    report(`Preview, original blend and new themes now use ${versionInfo().label}.${versionNote()}`);
   });
   function selectEntry(entry) {
     finishGesture(); selected = entry; preview.choose(entry);
@@ -28,7 +30,7 @@
     render();
   }
   const sliderSpecs = [
-    ['blend', 'Blend', 0, 100, '%'], ['hue', 'Hue shift', -180, 180, '°'],
+    ['blend', 'Blend', 0, 100, '%'], ['originalBlend', 'Blend original', 0, 100, '%'], ['hue', 'Hue shift', -180, 180, '°'],
     ['contrast', 'Contrast', -100, 100, '%'], ['brightness', 'Brightness', -100, 100, '%'],
     ['saturation', 'Saturation', -100, 100, '%'], ['red', 'Remove red', 0, 100, '%'],
     ['green', 'Remove green', 0, 100, '%'], ['blue', 'Remove blue', 0, 100, '%']
@@ -54,7 +56,12 @@
     top.append(label, output, reset);
     const input = element('input'); input.type = 'range'; input.id = key; input.min = min; input.max = max; input.value = 0;
     gestureControl(input, () => { model.state.global[key] = Number(input.value); });
-    block.append(top, input); $('sliders').append(block);
+    block.append(top, input);
+    if (key === 'originalBlend') {
+      const hint = element('p', 'hint', 'Mix in the selected Bitwig version’s default colors after all other adjustments. Keeps alpha, protections and individual corrections. Colors without a reference skip this blend.');
+      hint.id = 'originalBlendHint'; input.setAttribute('aria-describedby', hint.id); block.append(hint);
+    }
+    $('sliders').append(block);
   }
   gestureControl($('targetColor'), () => { model.state.global.target = $('targetColor').value.toUpperCase(); });
   for (const key of ['excludeGrays', 'excludeNames']) $(key).addEventListener('change', () => { model.edit(state => { state.global[key] = $(key).checked; }); render(); });
@@ -103,7 +110,7 @@
     // Parse fully before replacing any workspace state.
     const parsed = F.parseTheme(source, name);
     importSequence++;
-    model = new ThemeModel(parsed); selected = parsed.entries[0] || null;
+    model = new ThemeModel(parsed, versionInfo().palette); selected = parsed.entries[0] || null;
     $('search').value = ''; $('modifiedOnly').checked = false; $('compare').checked = false;
     $('hexError').textContent = ''; $('hexInput').removeAttribute('aria-invalid');
     $('fileName').textContent = name || `Pasted theme.${parsed.format}`;

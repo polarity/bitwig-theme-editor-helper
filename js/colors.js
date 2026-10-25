@@ -2,7 +2,7 @@
   'use strict';
   const format = typeof module === 'object' && module.exports ? require('./theme-format.js') : root.ThemeFormat;
   const namedColors = ['Emboss', 'Shadow', 'Red', 'Orange', 'Grey', 'Green', 'Blue', 'Yellow', 'Purple', 'Pink', 'Brown', 'Black', 'White'];
-  const defaults = () => ({ target: '#FFFFFF', blend: 0, hue: 0, contrast: 0, brightness: 0, saturation: 0, red: 0, green: 0, blue: 0, excludeGrays: false, excludeNames: false });
+  const defaults = () => ({ target: '#FFFFFF', blend: 0, originalBlend: 0, hue: 0, contrast: 0, brightness: 0, saturation: 0, red: 0, green: 0, blue: 0, excludeGrays: false, excludeNames: false });
   const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, n));
   function rgbToHsl({ r, g, b }) {
     r /= 255; g /= 255; b /= 255;
@@ -23,7 +23,7 @@
     return (settings.excludeGrays && r === g && g === b) ||
       (settings.excludeNames && namedColors.some(name => entry.name.toLowerCase().includes(name.toLowerCase())));
   }
-  function transform(entry, settings) {
+  function transform(entry, settings, reference) {
     const base = entry.color;
     if (isProtected(entry, settings)) return format.toHex(base);
     const color = { ...base };
@@ -43,6 +43,11 @@
       Object.assign(color, hslToRgb(hsl));
     }
     color.r *= 1 - settings.red / 100; color.g *= 1 - settings.green / 100; color.b *= 1 - settings.blue / 100;
+    // Mix the Bitwig reference after all other adjustments; keep the base alpha.
+    if (settings.originalBlend && reference) {
+      const target = format.parseColor(reference), weight = settings.originalBlend / 100;
+      for (const channel of ['r', 'g', 'b']) color[channel] += (target[channel] - color[channel]) * weight;
+    }
     return format.toHex(color);
   }
   const api = { defaults, transform, isProtected, rgbToHsl, hslToRgb };
